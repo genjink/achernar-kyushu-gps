@@ -1,13 +1,16 @@
-const CACHE_NAME = "achernar-kyushu-gps-v2";
+const CACHE_NAME = "achernar-kyushu-gps-v3";
+const STATIC_ASSETS = [
+  "./assets/icon.svg",
+  "./assets/kyushu_basemap.webp",
+  "./assets/kyushu_mercator_dem_z9.png"
+];
 const APP_SHELL = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
   "./manifest.webmanifest",
-  "./assets/icon.svg",
-  "./assets/kyushu_basemap.webp",
-  "./assets/kyushu_mercator_dem_z9.png"
+  ...STATIC_ASSETS
 ];
 
 self.addEventListener("install", (event) => {
@@ -28,17 +31,34 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  // Only cache same-origin app assets; let live GSI map tiles go directly to network
   if (url.origin !== self.location.origin) return;
+
+  // Heavy static map/DEM images: Cache-First
+  if (url.pathname.includes("/assets/")) {
+    event.respondWith(
+      caches.match(event.request).then((cached) =>
+        cached || fetch(event.request).then((resp) => {
+          if (resp && resp.ok) {
+            const clone = resp.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return resp;
+        })
+      )
+    );
+    return;
+  }
+
+  // HTML / CSS / JS / manifest: Network-First (always fresh when online, offline fallback via cache)
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      return cached || fetch(event.request).then((resp) => {
+    fetch(event.request)
+      .then((resp) => {
         if (resp && resp.ok) {
           const clone = resp.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
         }
         return resp;
-      });
-    })
+      })
+      .catch(() => caches.match(event.request))
   );
 });

@@ -1323,8 +1323,10 @@
     if (demData) updateReadout();
   }, 10000);
 
-  // Register Service Worker for offline PWA support
+  // Register Service Worker for offline PWA support (bypass HTTP cache for sw.js on iOS)
   if ("serviceWorker" in navigator && window.isSecureContext) {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
+      .then((reg) => { reg.update().catch(() => {}); })
+      .catch(() => {});
   }
 })();
