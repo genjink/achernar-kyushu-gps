@@ -1,0 +1,19 @@
+{
+  "name": "アケルナル九州 GPS仰角マップ",
+  "short_name": "アケルナルGPS",
+  "description": "スマホのGPS現在地から九州でのアケルナル（エリダヌス座α星）の地形遮蔽込み仰角・南中時刻を確認できるPWAマップ",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "lang": "ja",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1220" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="アケルナルGPS" />
+  <title>アケルナル九州 GPS仰角マップ</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+  <link rel="apple-touch-icon" href="./assets/icon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Fullscreen Interactive Map Viewport -->
+    <main id="viewport" class="map-viewport" aria-label="九州アケルナル仰角ヒートマップ">
+      <canvas id="map-canvas" class="map-canvas"></canvas>
+
+      <!-- Top Floating Bar -->
+      <header class="top-bar">
+        <div class="brand-pill">
+          <div class="brand-title">アケルナル九州 GPS</div>
+          <div id="gps-status-text" class="brand-sub">GPS待機中・タップで地点計測</div>
+        </div>
+        <div class="top-actions">
+          <button id="btn-compass" class="icon-btn" type="button" title="コンパス（真南ガイド）" aria-label="コンパス切替">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"/>
+              <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>
+            </svg>
+          </button>
+          <button id="btn-night" class="icon-btn" type="button" title="赤色暗順応モード" aria-label="赤色暗順応モード切替">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+            </svg>
+          </button>
+          <button id="btn-settings" class="icon-btn" type="button" title="表示設定・スポット" aria-label="設定を開く">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="4" y1="6" x2="20" y2="6"/>
+              <line x1="4" y1="12" x2="20" y2="12"/>
+              <line x1="4" y1="18" x2="20" y2="18"/>
+              <circle cx="9" cy="6" r="2" fill="currentColor"/>
+              <circle cx="15" cy="12" r="2" fill="currentColor"/>
+              <circle cx="11" cy="18" r="2" fill="currentColor"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Quick Mode Chips (below top bar) -->
+      <div class="quick-chips" role="tablist" aria-label="表示モード">
+        <button id="chip-south" class="chip active" type="button" data-view="south">真南遮蔽</button>
+        <button id="chip-arc" class="chip" type="button" data-view="arc">±8°透過</button>
+        <button id="chip-skyline" class="chip" type="button" data-view="skyline">遮蔽角</button>
+        <button id="chip-only-vis" class="chip" type="button">可視域のみ</button>
+      </div>
+
+      <!-- Toast / Guidance Banner -->
+      <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+      <!-- Right Floating Action Buttons -->
+      <div class="map-fabs">
+        <button id="btn-gps" class="fab fab-gps" type="button" title="GPS現在地を取得・追従" aria-label="GPS現在地">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>
+            <circle cx="12" cy="12" r="7" stroke-opacity="0.45"/>
+          </svg>
+        </button>
+        <div class="fab-group">
+          <button id="btn-zoom-in" class="fab fab-sm" type="button" title="拡大" aria-label="拡大">+</button>
+          <button id="btn-zoom-out" class="fab fab-sm" type="button" title="縮小" aria-label="縮小">−</button>
+          <button id="btn-reset" class="fab fab-sm fab-text" type="button" title="九州全体" aria-label="九州全体">全</button>
+        </div>
+      </div>
+
+      <!-- Compact Compass Strip (shown only when compass is active) -->
+      <div id="compass-hud" class="compass-hud hidden">
+        <div class="compass-row">
+          <span class="compass-label">コンパス</span>
+          <span id="compass-heading" class="mono bold">---°</span>
+          <span id="compass-guide" class="compass-guide">端末を水平に持ってください</span>
+        </div>
+        <div class="compass-bar-track">
+          <div class="compass-bar-center"></div>
+          <div id="compass-marker" class="compass-bar-marker"></div>
+        </div>
+      </div>
+
+      <!-- Bottom Info Sheet -->
+      <section id="bottom-sheet" class="bottom-sheet" aria-label="地点詳細パネル">
+        <button id="sheet-toggle" class="sheet-handle-btn" type="button" aria-expanded="false" aria-label="詳細パネルを開閉">
+          <span class="sheet-handle"></span>
+        </button>
+
+        <!-- Always Visible Summary -->
+        <div class="sheet-summary">
+          <div class="spot-header">
+            <div class="spot-title-wrap">
+              <div class="spot-source-row">
+                <span id="spot-source-tag" class="source-tag">サンプル</span>
+                <span id="val-ll-mini" class="mono muted-xs">30.995°N, 130.661°E</span>
+              </div>
+              <h1 id="spot-title" class="spot-title">佐多岬付近</h1>
+            </div>
+            <span id="spot-badge" class="status-badge">見通し良好</span>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card kpi-primary">
+              <div id="primary-lbl" class="kpi-lbl">真南 純仰角</div>
+              <div id="val-primary" class="kpi-val mono">+2.25°</div>
+              <div id="val-dm" class="kpi-sub mono">+2° 15'</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-lbl">本日の南中</div>
+              <div id="val-transit" class="kpi-val mono">20:39</div>
+              <div id="val-transit-rel" class="kpi-sub">計算中...</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-lbl">現在の位置</div>
+              <div id="val-now-alt" class="kpi-val mono">--.-°</div>
+              <div id="val-now-az" class="kpi-sub mono">方位 ---°</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Expandable Details -->
+        <div id="sheet-details" class="sheet-details">
+          <div class="detail-grid">
+            <div class="detail-row">
+              <span class="muted">星の南中仰角（遮蔽なし）</span>
+              <span id="val-star" class="mono">+2.19°</span>
+            </div>
+            <div class="detail-row">
+              <span class="muted">真南の地形遮蔽角</span>
+              <span id="val-sky" class="mono">-0.07°</span>
+            </div>
+            <div class="detail-row">
+              <span class="muted">±8°谷間透過 最大仰角</span>
+              <span id="val-arc" class="mono">+2.25°</span>
+            </div>
+            <div class="detail-row">
+              <span class="muted">標高（DEM / GPS）</span>
+              <span id="val-elev" class="mono">3 m / --</span>
+            </div>
+            <div class="detail-row">
+              <span class="muted">GPS精度 / 観測年</span>
+              <span id="val-acc-year" class="mono">-- / 2026年</span>
+            </div>
+          </div>
+
+          <!-- Compact Legend -->
+          <div class="legend-block">
+            <div id="legend-title" class="legend-title">見通し純仰角（°）— 青: 遮蔽 / 黄〜赤: 可視</div>
+            <canvas id="legend-canvas" class="legend-canvas"></canvas>
+            <div id="legend-ticks" class="legend-ticks mono"></div>
+          </div>
+
+          <!-- Action Links -->
+          <div class="sheet-actions">
+            <button id="btn-snap-gps" class="btn-secondary" type="button">GPS現在地を選択</button>
+            <a id="link-gsi" class="btn-secondary" href="#" target="_blank" rel="noopener">地理院地図</a>
+            <a id="link-gmap" class="btn-secondary" href="#" target="_blank" rel="noopener">Googleマップ</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Settings & Spots Drawer -->
+    <div id="settings-backdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
+    <aside id="settings-drawer" class="drawer hidden" aria-label="設定と観測スポット">
+      <div class="drawer-header">
+        <h2>表示設定・観測スポット</h2>
+        <button id="btn-close-settings" class="icon-btn" type="button" aria-label="閉じる">✕</button>
+      </div>
+      <div class="drawer-body">
+        <!-- View Mode -->
+        <div class="control-group">
+          <div class="control-label">表示モード（地形遮蔽モデル）</div>
+          <div class="segmented" id="seg-view">
+            <button type="button" data-view="south" class="active">真南遮蔽</button>
+            <button type="button" data-view="arc">±8°透過</button>
+            <button type="button" data-view="skyline">遮蔽角</button>
+            <button type="button" data-view="flat">地形無視</button>
+          </div>
+        </div>
+
+        <!-- Opacity -->
+        <div class="control-group">
+          <div class="control-row">
+            <label for="opacity-slider" class="control-label">ヒートマップ濃さ</label>
+            <span id="opacity-val" class="mono bold">80%</span>
+          </div>
+          <input id="opacity-slider" type="range" min="0" max="100" step="5" value="80" />
+        </div>
+
+        <!-- Only Visible + Refraction -->
+        <div class="control-group">
+          <label class="toggle-row">
+            <span>可視域（0°超）のみ着色</span>
+            <input id="chk-only-vis" type="checkbox" />
+          </label>
+          <label class="toggle-row">
+            <span>大気差（見かけ高度）を考慮</span>
+            <input id="chk-refraction" type="checkbox" checked />
+          </label>
+          <label class="toggle-row">
+            <span>GPS追従（移動に合わせて地図移動）</span>
+            <input id="chk-follow-gps" type="checkbox" checked />
+          </label>
+        </div>
+
+        <!-- Basemap Source -->
+        <div class="control-group">
+          <label for="tile-source" class="control-label">背景地図（オンライン時は詳細ズーム可）</label>
+          <select id="tile-source" class="select-input">
+            <option value="pale">地理院 淡色地図（おすすめ）</option>
+            <option value="std">地理院 標準地図</option>
+            <option value="photo">地理院 航空写真</option>
+            <option value="offline">内蔵地図（オフライン専用）</option>
+          </select>
+        </div>
+
+        <!-- Year -->
+        <div class="control-group">
+          <div class="control-row">
+            <label for="year-slider" class="control-label">観測年（歳差運動）</label>
+            <span id="year-val" class="mono bold">2026年</span>
+          </div>
+          <input id="year-slider" type="range" min="2000" max="2100" step="1" value="2026" />
+        </div>
+
+        <!-- Manual Coordinate Input -->
+        <div class="control-group">
+          <div class="control-label">緯度・経度を手動指定（GPS不可時のテスト用）</div>
+          <div class="coord-inputs">
+            <input id="input-lat" type="number" step="0.001" placeholder="緯度 例: 31.165" inputmode="decimal" />
+            <input id="input-lon" type="number" step="0.001" placeholder="経度 例: 130.575" inputmode="decimal" />
+            <button id="btn-go-coord" class="btn-primary-sm" type="button">移動</button>
+          </div>
+        </div>
+
+        <!-- Kyushu Spot Presets -->
+        <div class="control-group">
+          <div class="control-label">九州の注目スポットへジャンプ</div>
+          <div id="spot-list" class="spot-list"></div>
+        </div>
+
+        <!-- Footer Info -->
+        <div class="drawer-footer">
+          <p>国土地理院 250m DEM視線追跡（南方200km・地球曲率・地上屈折考慮）＋ 淡色地図タイル。青破線は選択地点から真南（180°）への視線方向です。</p>
+          <p id="https-note" class="https-note"></p>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
