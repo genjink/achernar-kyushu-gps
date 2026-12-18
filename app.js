@@ -37,6 +37,19 @@
     return Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))) * RAD;
   }
 
+  function formatDateYmd(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function parseDateYmd(ymd) {
+    const parts = (ymd || "").split("-").map(Number);
+    if (parts.length !== 3 || parts.some(Number.isNaN)) return new Date();
+    return new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0);
+  }
+
   const nowInit = new Date();
   const state = {
     centerWx: lon2wx(130.65),
@@ -44,6 +57,7 @@
     zoom: 7.7,
     view: "south",       // south | arc | skyline | flat
     mode: "app",         // app | geom
+    obsDate: formatDateYmd(nowInit), // YYYY-MM-DD (local date)
     year: Math.max(2000, Math.min(2100, nowInit.getFullYear())),
     opacity: 0.80,
     onlyVisible: false,
@@ -125,12 +139,53 @@
     return dirs[idx];
   }
 
-  function calcLiveSky(lat, lon, elevMeters, now = new Date()) {
-    const fracYear = now.getUTCFullYear() + (now.getUTCMonth() + 0.5) / 12;
-    const { raDeg, decDeg } = achernarCoords(fracYear);
-    const lst = (gmstDeg(now) + lon + 360) % 360;
-    const H = (((lst - raDeg) % 360) + 540) % 360 - 180; // [-180, +180]
+  function calcSunAltDeg(lat, lon, date) {
+    const jd = date.getTime() / 86400000 + 2440587.5;
+    const n = jd - 2451545.0;
+    const L = ((280.460 + 0.9856474 * n) % 360 + 360) % 360;
+    const g = (((357.528 + 0.9856003 * n) % 360 + 360) % 360) * DEG;
+    const lam = (L + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * DEG;
+    const eps = (23.439 - 0.0000004 * n) * DEG;
+    const raSun = (Math.atan2(Math.cos(eps) * Math.sin(lam), Math.cos(lam)) * RAD + 360) % 360;
+    const decSun = Math.asin(Math.max(-1, Math.min(1, Math.sin(eps) * Math.sin(lam)))) * RAD;
 
+    const lst = (gmstDeg(date) + lon + 360) % 360;
+    const hSun = ((((lst - raSun) % 360) + 540) % 360 - 180) * DEG;
+    const latR = lat * DEG;
+    const decR = decSun * DEG;
+    const sinAlt = Math.sin(latR) * Math.sin(decR) + Math.cos(latR) * Math.cos(decR) * Math.cos(hSun);
+    return Math.asin(Math.max(-1, Math.min(1, sinAlt))) * RAD;
+  }
+
+  function skyConditionAtSunAlt(sunAlt) {
+    if (sunAlt <= -18) return { label: "暗い夜空", short: "夜間好機" };
+    if (sunAlt <= -12) return { label: "天文薄明", short: "ほぼ夜空" };
+    if (sunAlt <= -6)  return { label: "航海薄明", short: "薄明中" };
+    if (sunAlt <= 0)   return { label: "市民薄明", short: "薄明中" };
+    return { label: "昼間", short: "太陽あり" };
+  }
+
+  function calcLiveSky(lat, lon, elevMeters, now = new Date()) {
+    const todayYmd = formatDateYmd(now);
+    const isToday = state.obsDate === todayYmd;
+    const noonRef = parseDateYmd(state.obsDate);
+    const fracYear = noonRef.getUTCFullYear() + (noonRef.getUTCMonth() + 0.5) / 12;
+    const { raDeg, decDeg } = achernarCoords(fracYear);
+
+    // Transit time on the selected calendar date (centered around local noon)
+    const lstNoon = (gmstDeg(noonRef) + lon + 360) % 360;
+    const deltaFromNoonDeg = (((raDeg - lstNoon) % 360) + 540) % 360 - 180;
+    const hoursFromNoon = (deltaFromNoonDeg / 15) / 1.002737909;
+    const transitDate = new Date(noonRef.getTime() + hoursFromNoon * 3600000);
+    const hh = String(transitDate.getHours()).padStart(2, "0");
+    const mm = String(transitDate.getMinutes()).padStart(2, "0");
+
+    const sunAltAtTransit = calcSunAltDeg(lat, lon, transitDate);
+    const skyCond = skyConditionAtSunAlt(sunAltAtTransit);
+
+    // Live position right now (used when isToday)
+    const lstNow = (gmstDeg(now) + lon + 360) % 360;
+    const H = (((lstNow - raDeg) % 360) + 540) % 360 - 180;
     const latR = lat * DEG;
     const decR = decDeg * DEG;
     const hR = H * DEG;
@@ -143,31 +198,36 @@
     const x = Math.sin(decR) * Math.cos(latR) - Math.cos(decR) * Math.sin(latR) * Math.cos(hR);
     const azDeg = (Math.atan2(y, x) * RAD + 360) % 360;
 
-    // Closest transit within ±12h
-    const deltaClosestDeg = (((raDeg - lst) % 360) + 540) % 360 - 180;
-    const hoursDiff = (deltaClosestDeg / 15) / 1.002737909;
-    const transitDate = new Date(now.getTime() + hoursDiff * 3600000);
-    const hh = String(transitDate.getHours()).padStart(2, "0");
-    const mm = String(transitDate.getMinutes()).padStart(2, "0");
-
-    const absMin = Math.round(Math.abs(hoursDiff) * 60);
     let relText;
-    if (absMin <= 5) {
-      relText = "いま南中！";
+    if (isToday) {
+      const hoursDiff = (transitDate.getTime() - now.getTime()) / 3600000;
+      const absMin = Math.round(Math.abs(hoursDiff) * 60);
+      if (absMin <= 5) {
+        relText = "いま南中！";
+      } else {
+        const h = Math.floor(absMin / 60);
+        const m = absMin % 60;
+        const hm = h > 0 ? `${h}時間${m}分` : `${m}分`;
+        relText = hoursDiff > 0 ? `あと ${hm}` : `${hm}前に通過`;
+      }
     } else {
-      const h = Math.floor(absMin / 60);
-      const m = absMin % 60;
-      const hm = h > 0 ? `${h}時間${m}分` : `${m}分`;
-      relText = hoursDiff > 0 ? `あと ${hm}` : `${hm}前に通過`;
+      relText = skyCond.short;
     }
 
+    const mNum = noonRef.getMonth() + 1;
+    const dNum = noonRef.getDate();
+
     return {
+      isToday,
+      dateLabel: isToday ? "本日の南中" : `${mNum}/${dNum} の南中`,
       alt,
       altGeom,
       azDeg,
       azName: azimuthNameJa(azDeg),
       transitTimeStr: `${hh}:${mm}`,
       transitRelStr: relText,
+      sunAltAtTransit,
+      skyCond,
       hourAngleDeg: H
     };
   }
@@ -613,11 +673,19 @@
     document.getElementById("val-primary").textContent = `${shown >= 0 ? "+" : ""}${shown.toFixed(2)}°`;
     document.getElementById("val-dm").textContent = formatDegMin(shown);
 
+    document.getElementById("transit-lbl").textContent = res.live.dateLabel;
     document.getElementById("val-transit").textContent = res.live.transitTimeStr;
     document.getElementById("val-transit-rel").textContent = res.live.transitRelStr;
 
-    document.getElementById("val-now-alt").textContent = `${res.live.alt >= 0 ? "+" : ""}${res.live.alt.toFixed(1)}°`;
-    document.getElementById("val-now-az").textContent = `${res.live.azName} ${Math.round(res.live.azDeg)}°`;
+    if (res.live.isToday) {
+      document.getElementById("third-lbl").textContent = "現在の位置";
+      document.getElementById("val-now-alt").textContent = `${res.live.alt >= 0 ? "+" : ""}${res.live.alt.toFixed(1)}°`;
+      document.getElementById("val-now-az").textContent = `${res.live.azName} ${Math.round(res.live.azDeg)}°`;
+    } else {
+      document.getElementById("third-lbl").textContent = "南中時の空";
+      document.getElementById("val-now-alt").textContent = res.live.skyCond.label;
+      document.getElementById("val-now-az").textContent = `太陽 ${res.live.sunAltAtTransit >= 0 ? "+" : ""}${Math.round(res.live.sunAltAtTransit)}°`;
+    }
 
     document.getElementById("val-star").textContent = `${res.star >= 0 ? "+" : ""}${res.star.toFixed(2)}°`;
     document.getElementById("val-sky").textContent = !res.inBounds
@@ -674,6 +742,8 @@
     document.getElementById("chk-refraction").checked = state.mode === "app";
     document.getElementById("chk-follow-gps").checked = state.followGps;
     document.getElementById("year-slider").value = state.year;
+    document.getElementById("date-input").value = state.obsDate;
+    document.getElementById("btn-date-today").classList.toggle("is-today", state.obsDate === formatDateYmd(new Date()));
     document.getElementById("btn-night").classList.toggle("active", state.nightMode);
     document.body.classList.toggle("night-mode", state.nightMode);
   }
@@ -1139,8 +1209,39 @@
   });
   document.getElementById("year-slider").addEventListener("input", (e) => {
     state.year = Number(e.target.value);
+    const d = parseDateYmd(state.obsDate);
+    d.setFullYear(state.year);
+    state.obsDate = formatDateYmd(d);
     fullUpdate();
   });
+
+  function setObsDate(ymd) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return;
+    state.obsDate = ymd;
+    const d = parseDateYmd(ymd);
+    const clampedYear = Math.max(2000, Math.min(2100, d.getFullYear()));
+    const yearChanged = clampedYear !== state.year;
+    state.year = clampedYear;
+    if (yearChanged) {
+      fullUpdate();
+    } else {
+      syncControls();
+      updateReadout();
+    }
+  }
+
+  function shiftObsDate(deltaDays) {
+    const d = parseDateYmd(state.obsDate);
+    d.setDate(d.getDate() + deltaDays);
+    setObsDate(formatDateYmd(d));
+  }
+
+  document.getElementById("date-input").addEventListener("change", (e) => {
+    if (e.target.value) setObsDate(e.target.value);
+  });
+  document.getElementById("btn-date-prev").addEventListener("click", () => shiftObsDate(-1));
+  document.getElementById("btn-date-next").addEventListener("click", () => shiftObsDate(1));
+  document.getElementById("btn-date-today").addEventListener("click", () => setObsDate(formatDateYmd(new Date())));
 
   document.getElementById("btn-go-coord").addEventListener("click", () => {
     const lat = parseFloat(document.getElementById("input-lat").value);

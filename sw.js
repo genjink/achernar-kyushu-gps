@@ -1,4 +1,4 @@
-const CACHE_NAME = "achernar-kyushu-gps-v1";
+const CACHE_NAME = "achernar-kyushu-gps-v2";
 const APP_SHELL = [
   "./",
   "./index.html",

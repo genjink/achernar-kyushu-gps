@@ -116,16 +116,25 @@
               <div id="val-dm" class="kpi-sub mono">+2° 15'</div>
             </div>
             <div class="kpi-card">
-              <div class="kpi-lbl">本日の南中</div>
+              <div id="transit-lbl" class="kpi-lbl">本日の南中</div>
               <div id="val-transit" class="kpi-val mono">20:39</div>
               <div id="val-transit-rel" class="kpi-sub">計算中...</div>
             </div>
             <div class="kpi-card">
-              <div class="kpi-lbl">現在の位置</div>
+              <div id="third-lbl" class="kpi-lbl">現在の位置</div>
               <div id="val-now-alt" class="kpi-val mono">--.-°</div>
               <div id="val-now-az" class="kpi-sub mono">方位 ---°</div>
             </div>
           </div>
+        </div>
+
+        <!-- Always Visible Observation Date Picker Bar -->
+        <div class="date-bar" aria-label="観測日を選択">
+          <span class="date-bar-lbl">観測日</span>
+          <button id="btn-date-prev" class="date-step-btn" type="button" title="前日" aria-label="前日">◀</button>
+          <input id="date-input" class="date-input mono" type="date" aria-label="観測日" />
+          <button id="btn-date-next" class="date-step-btn" type="button" title="翌日" aria-label="翌日">▶</button>
+          <button id="btn-date-today" class="date-today-btn" type="button">今日</button>
         </div>
 
         <!-- Expandable Details -->
