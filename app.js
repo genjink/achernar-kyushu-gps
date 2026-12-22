@@ -50,11 +50,37 @@
     return new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0);
   }
 
+  const STARS = {
+    achernar: {
+      id: "achernar",
+      name: "アケルナル",
+      shortName: "アケルナル",
+      bayer: "α Eri (0.5等)",
+      title: "アケルナル九州 GPS",
+      ra2000Deg: (1 + 37 / 60 + 42.84548 / 3600) * 15,
+      dec2000Deg: -(57 + 14 / 60 + 12.3101 / 3600),
+      pmRaCosDecArcsec: 0.08700,
+      pmDecArcsec: -0.03824
+    },
+    gacrux: {
+      id: "gacrux",
+      name: "南十字星γ星（ガクルックス）",
+      shortName: "南十字γ",
+      bayer: "γ Cru (1.6等)",
+      title: "南十字星γ 九州 GPS",
+      ra2000Deg: (12 + 31 / 60 + 9.96 / 3600) * 15,
+      dec2000Deg: -(57 + 6 / 60 + 47.6 / 3600),
+      pmRaCosDecArcsec: 0.02823,
+      pmDecArcsec: -0.26508
+    }
+  };
+
   const nowInit = new Date();
   const state = {
     centerWx: lon2wx(130.65),
     centerWy: lat2wy(32.05),
     zoom: 7.7,
+    star: "achernar",    // achernar | gacrux
     view: "south",       // south | arc | skyline | flat
     mode: "app",         // app | geom
     obsDate: formatDateYmd(nowInit), // YYYY-MM-DD (local date)
@@ -93,13 +119,14 @@
 
   // --- Astronomy Calculations ---
 
-  function achernarCoords(year) {
+  function starCoords(year, starKey = state.star) {
+    const s = STARS[starKey] || STARS.achernar;
     const dt = year - 2000.0;
     const T = dt / 100.0;
-    const ra2000 = (1 + 37 / 60 + 42.84548 / 3600) * 15 * DEG;
-    const dec2000 = -(57 + 14 / 60 + 12.3101 / 3600) * DEG;
-    const ra0 = ra2000 + ((0.08700 / 3600) * DEG / Math.cos(dec2000)) * dt;
-    const dec0 = dec2000 + ((-0.03824 / 3600) * DEG) * dt;
+    const ra2000 = s.ra2000Deg * DEG;
+    const dec2000 = s.dec2000Deg * DEG;
+    const ra0 = ra2000 + ((s.pmRaCosDecArcsec / 3600) * DEG / Math.cos(dec2000)) * dt;
+    const dec0 = dec2000 + ((s.pmDecArcsec / 3600) * DEG) * dt;
 
     const zeta = (2306.2181 * T + 0.30188 * T * T + 0.017998 * T * T * T) / 3600 * DEG;
     const z = (2306.2181 * T + 1.09468 * T * T + 0.018203 * T * T * T) / 3600 * DEG;
@@ -170,7 +197,7 @@
     const isToday = state.obsDate === todayYmd;
     const noonRef = parseDateYmd(state.obsDate);
     const fracYear = noonRef.getUTCFullYear() + (noonRef.getUTCMonth() + 0.5) / 12;
-    const { raDeg, decDeg } = achernarCoords(fracYear);
+    const { raDeg, decDeg } = starCoords(fracYear);
 
     // Transit time on the selected calendar date (centered around local noon)
     const lstNoon = (gmstDeg(noonRef) + lon + 360) % 360;
@@ -262,7 +289,7 @@
   }
 
   function calcPoint(lat, lon) {
-    const { raDeg, decDeg } = achernarCoords(state.year);
+    const { raDeg, decDeg } = starCoords(state.year);
     const t = sampleDemAtLonLat(lon, lat);
     const geom = 90 - lat + decDeg;
     const elevForRefr = t.isLand ? t.elev : 0;
@@ -348,7 +375,7 @@
     const img = ctx.createImageData(demData.w, demData.h);
     const dst = img.data;
     const src = demData.data;
-    const { decDeg } = achernarCoords(state.year);
+    const { decDeg } = starCoords(state.year);
 
     for (let py = 0; py < demData.h; py++) {
       const wy = WY0 + ((py + 0.5) / demData.h) * (WY1 - WY0);
@@ -478,7 +505,7 @@
 
     // 4. Sea-level 0° reference line
     if (state.view !== "skyline") {
-      const { decDeg } = achernarCoords(state.year);
+      const { decDeg } = starCoords(state.year);
       let lo = 25, hi = 38;
       for (let iter = 0; iter < 30; iter++) {
         const mid = (lo + hi) / 2;
@@ -734,6 +761,11 @@
   }
 
   function syncControls() {
+    const s = STARS[state.star] || STARS.achernar;
+    document.getElementById("brand-title").textContent = s.title;
+    document.querySelectorAll("[data-star]").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.star === state.star);
+    });
     document.querySelectorAll("[data-view]").forEach(btn => {
       btn.classList.toggle("active", btn.dataset.view === state.view);
     });
@@ -1175,6 +1207,16 @@
     drawMap();
   });
 
+  document.querySelectorAll("[data-star]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const key = btn.dataset.star;
+      if (STARS[key] && key !== state.star) {
+        state.star = key;
+        fullUpdate();
+      }
+    });
+  });
+
   document.querySelectorAll("[data-view]").forEach(btn => {
     btn.addEventListener("click", () => {
       state.view = btn.dataset.view;
@@ -1277,8 +1319,10 @@
     httpsNote.textContent = "HTTPS保護された環境です。右上のGPSボタンで現在地を取得できます。";
   }
 
-  // Optional URL params: ?lat=31.165&lon=130.575
+  // Optional URL params: ?lat=31.165&lon=130.575&star=gacrux
   const params = new URLSearchParams(window.location.search);
+  const qStar = params.get("star");
+  if (qStar && STARS[qStar]) state.star = qStar;
   const qLat = parseFloat(params.get("lat"));
   const qLon = parseFloat(params.get("lon"));
   if (!Number.isNaN(qLat) && !Number.isNaN(qLon)) {

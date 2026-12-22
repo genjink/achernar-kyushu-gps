@@ -212,6 +212,25 @@ html, body {
   border-color: transparent;
 }
 
+.chip-star.active {
+  background: #d97706;
+  color: #ffffff;
+  border-color: transparent;
+}
+
+body.night-mode .chip-star.active {
+  background: #b91c1c;
+  color: #ffe4e6;
+}
+
+.chip-sep {
+  flex: 0 0 1px;
+  height: 18px;
+  align-self: center;
+  background: var(--border);
+  margin: 0 2px;
+}
+
 /* Toast Banner */
 .toast {
   position: absolute;
@@ -748,6 +767,10 @@ html, body {
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 3px;
+}
+
+.segmented-2 {
+  grid-template-columns: repeat(2, 1fr);
 }
 
 .segmented button {

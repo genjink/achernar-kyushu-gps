@@ -22,7 +22,7 @@
       <!-- Top Floating Bar -->
       <header class="top-bar">
         <div class="brand-pill">
-          <div class="brand-title">アケルナル九州 GPS</div>
+          <div id="brand-title" class="brand-title">アケルナル九州 GPS</div>
           <div id="gps-status-text" class="brand-sub">GPS待機中・タップで地点計測</div>
         </div>
         <div class="top-actions">
@@ -51,7 +51,10 @@
       </header>
 
       <!-- Quick Mode Chips (below top bar) -->
-      <div class="quick-chips" role="tablist" aria-label="表示モード">
+      <div class="quick-chips" role="tablist" aria-label="対象天体・表示モード">
+        <button id="chip-star-achernar" class="chip chip-star active" type="button" data-star="achernar">アケルナル</button>
+        <button id="chip-star-gacrux" class="chip chip-star" type="button" data-star="gacrux">南十字γ</button>
+        <span class="chip-sep" aria-hidden="true"></span>
         <button id="chip-south" class="chip active" type="button" data-view="south">真南遮蔽</button>
         <button id="chip-arc" class="chip" type="button" data-view="arc">±8°透過</button>
         <button id="chip-skyline" class="chip" type="button" data-view="skyline">遮蔽角</button>
@@ -187,6 +190,15 @@
         <button id="btn-close-settings" class="icon-btn" type="button" aria-label="閉じる">✕</button>
       </div>
       <div class="drawer-body">
+        <!-- Target Star -->
+        <div class="control-group">
+          <div class="control-label">対象天体（南中仰角・南中時刻・ヒートマップ）</div>
+          <div class="segmented segmented-2" id="seg-star">
+            <button type="button" data-star="achernar" class="active">アケルナル (α Eri)</button>
+            <button type="button" data-star="gacrux">南十字γ (ガクルックス)</button>
+          </div>
+        </div>
+
         <!-- View Mode -->
         <div class="control-group">
           <div class="control-label">表示モード（地形遮蔽モデル）</div>

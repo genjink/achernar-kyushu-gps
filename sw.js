@@ -1,4 +1,4 @@
-const CACHE_NAME = "achernar-kyushu-gps-v3";
+const CACHE_NAME = "achernar-kyushu-gps-v4";
 const STATIC_ASSETS = [
   "./assets/icon.svg",
   "./assets/kyushu_basemap.webp",
